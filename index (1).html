@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>複利シミュレーター</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f5f0;
+      color: #1a1a1a;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 500;
+      margin-bottom: 0.25rem;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      color: #666;
+      margin-bottom: 1.75rem;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 1.75rem;
+    }
+
+    .stat-card {
+      background: #fff;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .stat-card .label {
+      font-size: 11px;
+      color: #888;
+      margin-bottom: 5px;
+    }
+
+    .stat-card .value {
+      font-size: 17px;
+      font-weight: 500;
+    }
+
+    .controls {
+      background: #fff;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .slider-row label {
+      font-size: 13px;
+      color: #666;
+      min-width: 90px;
+    }
+
+    .slider-row input[type=range] {
+      flex: 1;
+      height: 4px;
+      accent-color: #1D9E75;
+    }
+
+    .slider-row .val {
+      font-size: 13px;
+      font-weight: 500;
+      min-width: 72px;
+      text-align: right;
+      color: #1a1a1a;
+    }
+
+    .chart-section {
+      background: #fff;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: #666;
+    }
+
+    .legend span {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 260px;
+    }
+
+    .table-section {
+      background: #fff;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 1.5rem;
+    }
+
+    table {
+      width: 100%;
+      font-size: 13px;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    thead tr {
+      background: #f8f8f5;
+    }
+
+    th {
+      padding: 9px 14px;
+      text-align: right;
+      font-weight: 500;
+      color: #888;
+      font-size: 12px;
+    }
+
+    th:first-child { text-align: left; }
+
+    td {
+      padding: 8px 14px;
+      text-align: right;
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+    }
+
+    td:first-child { text-align: left; color: #888; }
+
+    tr:nth-child(even) { background: #fafaf8; }
+
+    .footer {
+      font-size: 12px;
+      color: #aaa;
+      text-align: center;
+    }
+
+    @media (max-width: 520px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .slider-row label { min-width: 72px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <h1>複利シミュレーター</h1>
+  <p class="subtitle">スライダーを動かしてリアルタイムでシミュレーション</p>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="label">投資元本合計</div>
+      <div class="value" style="color: #888;" id="s-invested">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">最終資産（複利）</div>
+      <div class="value" style="color: #0F6E56;" id="s-total">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">うち利息分</div>
+      <div class="value" style="color: #185FA5;" id="s-gain">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">実質価値（インフレ後）</div>
+      <div class="value" style="color: #854F0B;" id="s-real">—</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="slider-row">
+      <label>元本</label>
+      <input type="range" id="sl-p" min="10" max="1000" value="100" step="10" oninput="update()">
+      <span class="val" id="lbl-p">100万円</span>
+    </div>
+    <div class="slider-row">
+      <label>毎月積立</label>
+      <input type="range" id="sl-m" min="0" max="100" value="0" step="1" oninput="update()">
+      <span class="val" id="lbl-m">0万円</span>
+    </div>
+    <div class="slider-row">
+      <label>年利率</label>
+      <input type="range" id="sl-r" min="1" max="20" value="5" step="1" oninput="update()">
+      <span class="val" id="lbl-r">5%</span>
+    </div>
+    <div class="slider-row">
+      <label>運用期間</label>
+      <input type="range" id="sl-y" min="1" max="40" value="20" step="1" oninput="update()">
+      <span class="val" id="lbl-y">20年</span>
+    </div>
+    <div class="slider-row">
+      <label>インフレ率</label>
+      <input type="range" id="sl-i" min="0" max="10" value="2" step="1" oninput="update()">
+      <span class="val" id="lbl-i">2%</span>
+    </div>
+  </div>
+
+  <div class="chart-section">
+    <div class="legend">
+      <span><span class="legend-dot" style="background:#5DCAA5;"></span>複利（積立込み）</span>
+      <span><span class="legend-dot" style="background:#B4B2A9;"></span>投資元本累計</span>
+      <span><span class="legend-dot" style="background:#EF9F27;"></span>実質価値（インフレ後）</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="main-chart"></canvas>
+    </div>
+  </div>
+
+  <div class="table-section">
+    <table>
+      <thead>
+        <tr>
+          <th>年</th>
+          <th>元本累計</th>
+          <th>複利後資産</th>
+          <th>実質価値</th>
+        </tr>
+      </thead>
+      <tbody id="tbl-body"></tbody>
+    </table>
+  </div>
+
+  <p class="footer">※ 税金・手数料は考慮していません。投資判断はご自身の責任でお願いします。</p>
+
+</div>
+
+<script>
+  let myChart = null;
+
+  function fmtM(v) {
+    v = Math.round(v);
+    if (Math.abs(v) >= 10000) return (v / 10000).toFixed(1) + '億円';
+    return v.toLocaleString() + '万円';
+  }
+
+  function calcAsset(P, M, rAnnual, y) {
+    const rm = rAnnual / 12;
+    const months = y * 12;
+    const lump = P * Math.pow(1 + rAnnual, y);
+    const monthly = rm > 0 ? M * (Math.pow(1 + rm, months) - 1) / rm : M * months;
+    return lump + monthly;
+  }
+
+  function update() {
+    const P   = parseInt(document.getElementById('sl-p').value);
+    const M   = parseInt(document.getElementById('sl-m').value);
+    const r   = parseInt(document.getElementById('sl-r').value) / 100;
+    const Y   = parseInt(document.getElementById('sl-y').value);
+    const inf = parseInt(document.getElementById('sl-i').value) / 100;
+
+    document.getElementById('lbl-p').textContent = P + '万円';
+    document.getElementById('lbl-m').textContent = M + '万円';
+    document.getElementById('lbl-r').textContent = parseInt(document.getElementById('sl-r').value) + '%';
+    document.getElementById('lbl-y').textContent = Y + '年';
+    document.getElementById('lbl-i').textContent = parseInt(document.getElementById('sl-i').value) + '%';
+
+    const finalAsset    = calcAsset(P, M, r, Y);
+    const finalInvested = P + M * 12 * Y;
+    const finalReal     = finalAsset / Math.pow(1 + inf, Y);
+
+    document.getElementById('s-invested').textContent = fmtM(finalInvested);
+    document.getElementById('s-total').textContent    = fmtM(finalAsset);
+    document.getElementById('s-gain').textContent     = '+' + fmtM(finalAsset - finalInvested);
+    document.getElementById('s-real').textContent     = fmtM(finalReal);
+
+    const step = Y <= 10 ? 1 : Y <= 20 ? 2 : 5;
+    const pts = [];
+    for (let y = 0; y <= Y; y += step) pts.push(y);
+    if (pts[pts.length - 1] !== Y) pts.push(Y);
+
+    const compData     = pts.map(y => Math.round(calcAsset(P, M, r, y)));
+    const investedData = pts.map(y => Math.round(P + M * 12 * y));
+    const realData     = pts.map(y => Math.round(calcAsset(P, M, r, y) / Math.pow(1 + inf, y)));
+
+    if (myChart) myChart.destroy();
+    myChart = new Chart(document.getElementById('main-chart').getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: pts.map(y => y + '年'),
+        datasets: [
+          { label: '複利（積立込み）', data: compData,     borderColor: '#1D9E75', backgroundColor: 'rgba(93,202,165,0.13)', fill: true, tension: 0.35, pointRadius: 3, borderWidth: 2.5 },
+          { label: '投資元本累計',     data: investedData, borderColor: '#B4B2A9', backgroundColor: 'rgba(180,178,169,0.1)',  fill: true, tension: 0,    pointRadius: 2, borderWidth: 1.5, borderDash: [4,3] },
+          { label: '実質価値',         data: realData,     borderColor: '#EF9F27', backgroundColor: 'transparent',            fill: false, tension: 0.35, pointRadius: 2, borderWidth: 1.5, borderDash: [3,3] }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: c => c.dataset.label + ': ' + fmtM(c.parsed.y) } }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+          y: {
+            ticks: { font: { size: 11 }, callback: v => v >= 10000 ? (v/10000).toFixed(0)+'億' : v+'万' },
+            grid: { color: 'rgba(0,0,0,0.05)' }
+          }
+        }
+      }
+    });
+
+    const milestones = [1, 3, 5, 10, 15, 20, 25, 30].filter(y => y <= Y);
+    if (!milestones.includes(Y)) milestones.push(Y);
+
+    document.getElementById('tbl-body').innerHTML = milestones.map((y, i) => {
+      const asset = Math.round(calcAsset(P, M, r, y));
+      const inv   = Math.round(P + M * 12 * y);
+      const real  = Math.round(asset / Math.pow(1 + inf, y));
+      return `<tr>
+        <td>${y}年後</td>
+        <td>${fmtM(inv)}</td>
+        <td style="color:#0F6E56;font-weight:500;">${fmtM(asset)}</td>
+        <td style="color:#854F0B;">${fmtM(real)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  update();
+</script>
+</body>
+</html>
